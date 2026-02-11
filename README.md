@@ -1,0 +1,114 @@
+# Simple EKS Terraform (Existing or New VPC)
+
+This project deploys a **EKS cluster** with:
+
+- EKS control plane
+- EKS managed node groups (on-demand by default)
+- Core managed addons required for cluster health (`coredns`, `kube-proxy`, `vpc-cni`)
+- Optional local kubeconfig generation
+- Optional VPC creation (or use existing VPC discovered by tags)
+- IMDSv2 hardening on worker nodes (`http_tokens=required`, hop limit `1`)
+
+## Project Structure
+
+- `versions.tf`: Terraform/provider version constraints
+- `providers.tf`: AWS provider and default tags
+- `variables.tf`: root variables
+- `main.tf`: VPC selection/creation, EKS module call, kubeconfig file generation
+- `outputs.tf`: root outputs
+- `modules/vpc`: VPC resources (used only when `create_vpc = true`)
+- `modules/eks`: EKS resources
+- `terraform.tfvars.example`: sample values
+
+## Deployment Modes
+
+### 1. Use existing VPC
+Set:
+
+```hcl
+create_vpc = false
+```
+
+The code discovers an existing VPC by tags:
+
+- `owner`
+- `product`
+- `environment`
+
+Then it discovers subnets in that VPC using `subnet_selector` (default `tier = "private"`).
+
+### 2. Create a new VPC
+Set:
+
+```hcl
+create_vpc = true
+```
+
+The `modules/vpc` module creates:
+
+- VPC
+- Internet Gateway
+- Public and private subnets across `new_vpc_az_count` AZs
+- Public and private route tables
+- Optional single NAT gateway (`new_vpc_enable_nat_gateway = true`)
+
+## What EKS Module Creates
+
+Inside `modules/eks`:
+
+- IAM role for EKS control plane + `AmazonEKSClusterPolicy`
+- EKS cluster
+- IAM role for nodes + required managed policies:
+  - `AmazonEKSWorkerNodePolicy`
+  - `AmazonEKS_CNI_Policy`
+  - `AmazonEC2ContainerRegistryReadOnly`
+- Launch templates for node groups with IMDSv2 hardening
+- EKS managed node groups
+- EKS managed addons (`coredns`, `kube-proxy`, `vpc-cni`)
+
+## Kubeconfig Generation
+
+If enabled:
+
+```hcl
+create_kubeconfig = true
+```
+
+Terraform writes kubeconfig to `kubeconfig_path` using cluster endpoint/CA and `aws eks get-token` exec auth.
+
+Requirements for using generated kubeconfig:
+
+- AWS CLI installed
+- Valid AWS credentials/profile in your shell/session
+
+## Addon Version Pinning
+
+Addon versions are pinned in:
+
+- `terraform.tfvars.example`
+
+This prevents unexpected addon upgrades.
+
+If AWS rejects a version in your region or Kubernetes version, update `addon_version` values accordingly.
+
+## Built-in Input Validations
+
+The root module validates:
+
+- `new_vpc_az_count > 0`
+- if custom subnet CIDRs are provided, their count must match `new_vpc_az_count`
+- when `endpoint_public_access = true`, `public_access_cidrs` must not be empty
+
+## Usage
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform plan
+terraform apply
+```
+
+## Practical Notes
+
+- Restrict `public_access_cidrs` to your real public IP ranges (office/VPN/NAT), not broad CIDRs.
+- Keep addon versions pinned and review before upgrading cluster version.

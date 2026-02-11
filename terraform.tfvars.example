@@ -1,0 +1,56 @@
+aws_region   = "eu-central-1"
+owner        = "platform-team"
+product      = "payments"
+environment  = "prod"
+cluster_name = "payments-prod-eks"
+
+create_vpc = false
+
+new_vpc_cidr                 = "10.30.0.0/16"
+new_vpc_az_count             = 2
+new_vpc_private_subnet_cidrs = []
+new_vpc_public_subnet_cidrs  = []
+new_vpc_enable_nat_gateway   = true
+
+cluster_version = "1.31"
+
+create_kubeconfig       = true
+kubeconfig_path         = "./kubeconfig-payments-prod-eks"
+kubeconfig_context_name = "payments-prod-eks"
+kubeconfig_role_arn     = null
+
+subnet_selector = {
+  tier = "private"
+}
+
+endpoint_private_access = true
+endpoint_public_access  = true
+public_access_cidrs     = [""]
+
+cluster_enabled_log_types = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+
+eks_managed_node_groups = {
+  general = {
+    instance_types = ["m6i.large"]
+    capacity_type  = "ON_DEMAND"
+    min_size       = 2
+    max_size       = 6
+    desired_size   = 3
+    disk_size      = 80
+    labels = {
+      role = "general"
+    }
+  }
+}
+
+cluster_addons = {
+  coredns = {
+    addon_version = "v1.11.4-eksbuild.24"
+  }
+  kube-proxy = {
+    addon_version = "v1.31.7-eksbuild.8"
+  }
+  vpc-cni = {
+    addon_version = "v1.20.1-eksbuild.1"
+  }
+}
