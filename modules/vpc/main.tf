@@ -1,16 +1,12 @@
 locals {
   azs = slice(data.aws_availability_zones.available.names, 0, var.az_count)
-
-  calculated_private_subnet_cidrs = [
-    for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i)
-  ]
-
-  calculated_public_subnet_cidrs = [
-    for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 8, i + 100)
-  ]
-
-  effective_private_subnet_cidrs = length(var.private_subnet_cidrs) > 0 ? var.private_subnet_cidrs : local.calculated_private_subnet_cidrs
-  effective_public_subnet_cidrs  = length(var.public_subnet_cidrs) > 0 ? var.public_subnet_cidrs : local.calculated_public_subnet_cidrs
+  subnets_by_az = {
+    for i, az in local.azs : az => {
+      az           = az
+      private_cidr = length(var.private_subnet_cidrs) > 0 ? var.private_subnet_cidrs[i] : cidrsubnet(var.vpc_cidr, 4, i)
+      public_cidr  = length(var.public_subnet_cidrs) > 0 ? var.public_subnet_cidrs[i] : cidrsubnet(var.vpc_cidr, 8, i + 100)
+    }
+  }
 }
 
 data "aws_availability_zones" "available" {
@@ -36,16 +32,11 @@ resource "aws_internet_gateway" "this" {
 }
 
 resource "aws_subnet" "public" {
-  for_each = {
-    for i, az in local.azs : az => {
-      az         = az
-      cidr_block = local.effective_public_subnet_cidrs[i]
-    }
-  }
+  for_each = local.subnets_by_az
 
   vpc_id                  = aws_vpc.this.id
   availability_zone       = each.value.az
-  cidr_block              = each.value.cidr_block
+  cidr_block              = each.value.public_cidr
   map_public_ip_on_launch = true
 
   tags = merge(var.tags, {
@@ -56,16 +47,11 @@ resource "aws_subnet" "public" {
 }
 
 resource "aws_subnet" "private" {
-  for_each = {
-    for i, az in local.azs : az => {
-      az         = az
-      cidr_block = local.effective_private_subnet_cidrs[i]
-    }
-  }
+  for_each = local.subnets_by_az
 
   vpc_id            = aws_vpc.this.id
   availability_zone = each.value.az
-  cidr_block        = each.value.cidr_block
+  cidr_block        = each.value.private_cidr
 
   tags = merge(var.tags, {
     Name                                        = "${var.cluster_name}-private-${each.value.az}"
