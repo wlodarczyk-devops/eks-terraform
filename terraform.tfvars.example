@@ -11,6 +11,7 @@ new_vpc_az_count             = 2
 new_vpc_private_subnet_cidrs = []
 new_vpc_public_subnet_cidrs  = []
 new_vpc_enable_nat_gateway   = true
+new_vpc_nat_ha               = false
 
 cluster_version = "1.31"
 

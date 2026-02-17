@@ -64,9 +64,15 @@ variable "new_vpc_public_subnet_cidrs" {
 }
 
 variable "new_vpc_enable_nat_gateway" {
-  description = "Create a single NAT gateway for private subnet egress when create_vpc is true."
+  description = "Create NAT gateway resources for private subnet egress when create_vpc is true."
   type        = bool
   default     = true
+}
+
+variable "new_vpc_nat_ha" {
+  description = "If true, create one NAT gateway per AZ. If false, create a single NAT gateway."
+  type        = bool
+  default     = false
 }
 
 variable "cluster_name" {

@@ -50,7 +50,9 @@ The `modules/vpc` module creates:
 - Internet Gateway
 - Public and private subnets across `new_vpc_az_count` AZs
 - Public and private route tables
-- Optional single NAT gateway (`new_vpc_enable_nat_gateway = true`)
+- Optional NAT gateway(s) (`new_vpc_enable_nat_gateway = true`) using `new_vpc_nat_ha`:
+  - `true` = one NAT gateway per AZ
+  - `false` = one shared NAT gateway
 
 ## What EKS Module Creates
 
@@ -58,6 +60,8 @@ Inside `modules/eks`:
 
 - IAM role for EKS control plane + `AmazonEKSClusterPolicy`
 - EKS cluster
+- EKS access entry for the current Terraform caller principal ARN
+- EKS access policy association granting `AmazonEKSClusterAdminPolicy` at cluster scope
 - IAM role for nodes + required managed policies:
   - `AmazonEKSWorkerNodePolicy`
   - `AmazonEKS_CNI_Policy`
@@ -65,6 +69,22 @@ Inside `modules/eks`:
 - Launch templates for node groups with IMDSv2 hardening
 - EKS managed node groups
 - EKS managed addons (`coredns`, `kube-proxy`, `vpc-cni`)
+
+## Cluster Access Entry
+
+The EKS module creates:
+
+- `aws_eks_access_entry` for `data.aws_caller_identity.current.arn`
+- `aws_eks_access_policy_association` with:
+  - policy: `AmazonEKSClusterAdminPolicy`
+  - scope: cluster
+
+This gives the IAM principal running Terraform admin access to the cluster API.
+
+Important:
+
+- If Terraform is run from a temporary STS assumed-role session ARN, EKS may reject that principal format.
+- In that case, use a direct IAM role ARN to apply Terraform.
 
 ## Kubeconfig Generation
 

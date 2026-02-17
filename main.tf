@@ -103,6 +103,7 @@ module "vpc" {
   private_subnet_cidrs = var.new_vpc_private_subnet_cidrs
   public_subnet_cidrs  = var.new_vpc_public_subnet_cidrs
   enable_nat_gateway   = var.new_vpc_enable_nat_gateway
+  nat_ha               = var.new_vpc_nat_ha
   tags                 = local.common_tags
 }
 

@@ -1,5 +1,7 @@
 locals {
-  azs = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  azs            = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  use_nat_per_az = var.enable_nat_gateway && var.nat_ha
+  use_nat_single = var.enable_nat_gateway && !var.nat_ha
   subnets_by_az = {
     for i, az in local.azs : az => {
       az           = az
@@ -80,8 +82,8 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-resource "aws_eip" "nat" {
-  count = var.enable_nat_gateway ? 1 : 0
+resource "aws_eip" "nat_single" {
+  count = local.use_nat_single ? 1 : 0
 
   domain = "vpc"
 
@@ -90,10 +92,10 @@ resource "aws_eip" "nat" {
   })
 }
 
-resource "aws_nat_gateway" "this" {
-  count = var.enable_nat_gateway ? 1 : 0
+resource "aws_nat_gateway" "single" {
+  count = local.use_nat_single ? 1 : 0
 
-  allocation_id = aws_eip.nat[0].id
+  allocation_id = aws_eip.nat_single[0].id
   subnet_id     = values(aws_subnet.public)[0].id
 
   depends_on = [aws_internet_gateway.this]
@@ -103,14 +105,39 @@ resource "aws_nat_gateway" "this" {
   })
 }
 
-resource "aws_route_table" "private" {
+resource "aws_eip" "nat_per_az" {
+  for_each = local.use_nat_per_az ? aws_subnet.public : {}
+
+  domain = "vpc"
+
+  tags = merge(var.tags, {
+    Name = "${var.cluster_name}-nat-eip-${each.key}"
+  })
+}
+
+resource "aws_nat_gateway" "per_az" {
+  for_each = local.use_nat_per_az ? aws_subnet.public : {}
+
+  allocation_id = aws_eip.nat_per_az[each.key].id
+  subnet_id     = each.value.id
+
+  depends_on = [aws_internet_gateway.this]
+
+  tags = merge(var.tags, {
+    Name = "${var.cluster_name}-nat-${each.key}"
+  })
+}
+
+resource "aws_route_table" "private_single" {
+  count = local.use_nat_per_az ? 0 : 1
+
   vpc_id = aws_vpc.this.id
 
   dynamic "route" {
-    for_each = var.enable_nat_gateway ? [1] : []
+    for_each = local.use_nat_single ? [1] : []
     content {
       cidr_block     = "0.0.0.0/0"
-      nat_gateway_id = aws_nat_gateway.this[0].id
+      nat_gateway_id = aws_nat_gateway.single[0].id
     }
   }
 
@@ -119,9 +146,31 @@ resource "aws_route_table" "private" {
   })
 }
 
-resource "aws_route_table_association" "private" {
-  for_each = aws_subnet.private
+resource "aws_route_table" "private_per_az" {
+  for_each = local.use_nat_per_az ? aws_subnet.private : {}
+
+  vpc_id = aws_vpc.this.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.per_az[each.key].id
+  }
+
+  tags = merge(var.tags, {
+    Name = "${var.cluster_name}-private-rt-${each.key}"
+  })
+}
+
+resource "aws_route_table_association" "private_single" {
+  for_each = local.use_nat_per_az ? {} : aws_subnet.private
 
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.private.id
+  route_table_id = aws_route_table.private_single[0].id
+}
+
+resource "aws_route_table_association" "private_per_az" {
+  for_each = local.use_nat_per_az ? aws_subnet.private : {}
+
+  subnet_id      = each.value.id
+  route_table_id = aws_route_table.private_per_az[each.key].id
 }
