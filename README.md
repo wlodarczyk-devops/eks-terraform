@@ -60,6 +60,7 @@ Inside `modules/eks`:
 
 - IAM role for EKS control plane + `AmazonEKSClusterPolicy`
 - EKS cluster
+- EKS API authentication mode set to `API_AND_CONFIG_MAP` (required for `aws_eks_access_entry`)
 - EKS access entry for the current Terraform caller principal ARN
 - EKS access policy association granting `AmazonEKSClusterAdminPolicy` at cluster scope
 - IAM role for nodes + required managed policies:
@@ -67,7 +68,7 @@ Inside `modules/eks`:
   - `AmazonEKS_CNI_Policy`
   - `AmazonEC2ContainerRegistryReadOnly`
 - Launch templates for node groups with IMDSv2 hardening
-- EKS managed node groups
+- EKS managed node groups (node group `version` is set from `cluster_version`)
 - EKS managed addons (`coredns`, `kube-proxy`, `vpc-cni`)
 
 ## Cluster Access Entry
@@ -105,11 +106,18 @@ Requirements for using generated kubeconfig:
 
 Addon versions are pinned in:
 
+- `terraform.tfvars`
 - `terraform.tfvars.example`
 
-This prevents unexpected addon upgrades.
+Current pinned versions:
 
-If AWS rejects a version in your region or Kubernetes version, update `addon_version` values accordingly.
+- `coredns`: `v1.12.3-eksbuild.1`
+- `kube-proxy`: `v1.34.0-eksbuild.2`
+- `vpc-cni`: `v1.20.4-eksbuild.2`
+
+Pins prevent unexpected addon upgrades, but versions must match your cluster Kubernetes version and AWS region support.
+
+If AWS rejects a pinned version, either update the pin to a supported version or remove `addon_version` (use `{}`) and let EKS choose a compatible default.
 
 ## Built-in Input Validations
 
